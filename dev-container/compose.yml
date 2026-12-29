@@ -34,7 +34,7 @@ services:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       # 音声はホストの pipewire-pulse へ(ALSA → pulse は /etc/asound.conf で設定)
       - /run/user/1000/pulse:/run/pulse:ro
-      # ホストの host-open.socket(~/develop/_shared/host-open/)。ソケットは再作成で inode が
+      # ホストの host-open.socket(~/.config/systemd/user/)。ソケットは再作成で inode が
       # 変わるのでディレクトリごと mount する。up より前に socket を有効化しておくこと
       # (無いと docker が root 所有で作ってしまい、socket unit が起動できなくなる)
       - /run/user/1000/host-open:/run/host-open

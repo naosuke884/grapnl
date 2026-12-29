@@ -22,4 +22,4 @@
 ## コミット
 
 - Conventional Commits（`type(scope): 件名`、1 行目は 100 文字まで、件名の終わりに「。」「.」を付けない）。本文は空行を挟んで、なぜ変えたかを書く
-- `scripts/check-commit-msg.sh` が確かめる。各クローンで一度 `lefthook install` すると commit-msg フックが入る
+- git フックや CI でメッセージを機械的に検査する仕組みは置かない。この書き方に従って書く

@@ -30,6 +30,9 @@ services:
       - config:/home/dev-container/.config # コンテナ内のツールのログイン状態など
       - venv:/home/dev-container/.venv # pip install したパッケージ(fonttools など)を再ビルド後も残す
       - pip-cache:/home/dev-container/.cache/pip # pip のキャッシュ(全 dev コンテナで共有)
+      # Playwright の Chromium。版は venv に入れた playwright で決まり、
+      # 上げたら `dx python -m playwright install chromium` で入れ直す
+      - ms-playwright:/home/dev-container/.cache/ms-playwright
       - cargo-registry:/home/dev-container/.cargo/registry # crates のキャッシュ
       - cargo-git:/home/dev-container/.cargo/git # git 依存(roommate-sdk)のキャッシュ
       # `cargo run` で開くゲームのウィンドウをホストの X サーバー(Xwayland)に出す。
@@ -39,37 +42,17 @@ services:
       - /run/user/1000/pulse:/run/pulse:ro
     devices:
       - /dev/dri:/dev/dri # OpenGL をホストの GPU で描画する
+    shm_size: 1gb # Chromium の /dev/shm 不足クラッシュ回避(既定の 64MB では足りないことがある)
     group_add:
       - ${VIDEO_GID:?dev-container/.env に VIDEO_GID(ホストの video グループの GID)を書く}
       - ${RENDER_GID:?dev-container/.env に RENDER_GID(ホストの render グループの GID)を書く}
     environment:
       DISPLAY: ${DISPLAY:?dev-container/.env に DISPLAY(ホストの X のディスプレイ)を書く}
       PULSE_SERVER: unix:/run/pulse/native
-      # playwright test / connect() がこのエンドポイントの
-      # ヘッドレスブラウザサーバーを自動で使う(Python クライアントは
-      # p.chromium.connect(os.environ["PW_TEST_CONNECT_WS_ENDPOINT"]) で明示的に接続する)
-      PW_TEST_CONNECT_WS_ENDPOINT: ws://playwright:3000/
     # すべて 127.0.0.1 に限定(LAN には公開しない)。番号は他の dev container と被らないものを選び、
     # ホスト側とコンテナ側を同じにする
     ports:
       - "127.0.0.1:8080:8080" # WASM ビルドの配信確認(python3 -m http.server 8080 --directory web)
-    networks:
-      default:
-        # playwright のブラウザから dev に届く名前。サービス名の dev は .dev が HSTS preload の
-        # TLD なので、Chromium が http://dev:8080/ を https に上げてしまい開けない
-        aliases:
-          - grapnl-dev
-
-  # ヘッドレスブラウザサーバー。dev からは ws://playwright:3000/ で接続。
-  # ブラウザ側から dev のサーバーへは http://grapnl-dev:8080/ (dev の network alias) で届く
-  # (dev 側のサーバーは 0.0.0.0 で listen させること)
-  playwright:
-    build:
-      context: .
-      dockerfile: Dockerfile.playwright
-    init: true
-    ipc: host # Chromium の /dev/shm 不足クラッシュ回避(Playwright 公式推奨)
-    command: playwright run-server --port 3000 --host 0.0.0.0
 
 volumes:
   config:
@@ -77,6 +60,7 @@ volumes:
   # (FROM の Debian リリースを変えたとき)`docker volume rm grapnl_venv` で作り直す
   venv:
   cargo-git:
+  ms-playwright:
   # 全 dev コンテナで共有する外部 volume(初回のみ `docker volume create pip-cache` / `cargo-registry`)
   pip-cache:
     external: true

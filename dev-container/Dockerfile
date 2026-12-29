@@ -23,6 +23,13 @@ RUN apt-get update \
         libxkbcommon0 libxcursor1 libgl1-mesa-dri libegl1 libasound2-plugins \
     && rm -rf /var/lib/apt/lists/*
 
+# Playwright(venv に pip install した Python 版)はコンテナ内で Chromium を起動するので、その実行に
+# 要るシステムライブラリを入れる。入れるのは OS のパッケージの一覧だけで、版による違いはほとんど無いので
+# 版は固定せず、一時的な venv の playwright で入れて捨てる(ブラウザ本体は ms-playwright volume に入れる)
+RUN python3 -m venv /tmp/pw && /tmp/pw/bin/pip install --no-cache-dir -q playwright \
+    && /tmp/pw/bin/playwright install-deps chromium \
+    && rm -rf /tmp/pw /var/lib/apt/lists/*
+
 # ALSA の default をホストの PulseAudio(PULSE_SERVER、compose で指定)に向ける
 RUN printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > /etc/asound.conf
 
@@ -43,7 +50,9 @@ WORKDIR ${WORKSPACE}
 # - ~/.config: コンテナ内のツールのログイン状態や設定
 # - ~/.cache/pip: 全 dev コンテナで共有するキャッシュ
 # - ~/.cargo/registry, ~/.cargo/git: crates と git 依存(roommate-sdk)のキャッシュ
+# - ~/.cache/ms-playwright: Playwright の Chromium(版は venv の playwright で決まる。compose.yml 参照)
 RUN mkdir -p /home/dev-container/.config /home/dev-container/.cache/pip \
+        /home/dev-container/.cache/ms-playwright \
         /home/dev-container/.cargo/registry /home/dev-container/.cargo/git \
     && chown -R dev-container:dev-container /home/dev-container/.config \
         /home/dev-container/.cache /home/dev-container/.cargo

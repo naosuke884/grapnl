@@ -1,2 +1,5 @@
 /target
 /web/*.wasm
+
+# dev container のマシンごとの値 (dev-container/.env.example 参照)
+dev-container/.env

@@ -1,0 +1,87 @@
+# grapnl の実行環境。Claude Code・git・gh・エディタはホストで動かし、ここではビルド・テスト・
+# WASM の配信確認だけを動かす。ホストからは `dx <command>` で実行する
+# (dx はリポジトリの dev-container/compose.yml を見つけて dev サービスに exec する)。
+#
+# マシンごとの値(ソースの絶対パス WORKSPACE、ホストの DISPLAY・GPU のグループ)は同じディレクトリの
+# .env に置く(compose が自動で読む。git に載せない)。例は .env.example
+#
+#   docker compose -f dev-container/compose.yml up -d --build
+#
+# プロジェクト名を固定する(省略するとディレクトリ名の dev-container になり、他のリポジトリと衝突する)
+name: grapnl
+
+services:
+  dev:
+    build:
+      context: .
+      args:
+        WORKSPACE: ${WORKSPACE:?dev-container/.env に WORKSPACE(このリポジトリの絶対パス)を書く}
+    init: true
+    # 常駐させ、dx(docker compose exec)で入る。WASM の配信確認は必要なときに
+    # `dx python3 -m http.server 8080 --directory web` で起動する
+    command: bash -c 'exec sleep infinity'
+    working_dir: ${WORKSPACE}
+    volumes:
+      # ソース(このリポジトリ)を、ホストと同じ絶対パスに mount する(Dockerfile 参照)
+      - ..:${WORKSPACE}
+      - config:/home/dev-container/.config # コンテナ内のツールのログイン状態など
+      - venv:/home/dev-container/.venv # pip install したパッケージ(fonttools など)を再ビルド後も残す
+      - pip-cache:/home/dev-container/.cache/pip # pip のキャッシュ(全 dev コンテナで共有)
+      - cargo-registry:/home/dev-container/.cargo/registry # crates のキャッシュ
+      - cargo-git:/home/dev-container/.cargo/git # git 依存(roommate-sdk)のキャッシュ
+      # `cargo run` で開くゲームのウィンドウをホストの X サーバー(Xwayland)に出す。
+      # ソケットは再作成で inode が変わるのでディレクトリごと mount する
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # 音声はホストの pipewire-pulse へ(ALSA → pulse は /etc/asound.conf で設定)
+      - /run/user/1000/pulse:/run/pulse:ro
+      # ホストの host-open.socket(~/develop/_shared/host-open/)。ソケットは再作成で inode が
+      # 変わるのでディレクトリごと mount する。up より前に socket を有効化しておくこと
+      # (無いと docker が root 所有で作ってしまい、socket unit が起動できなくなる)
+      - /run/user/1000/host-open:/run/host-open
+    devices:
+      - /dev/dri:/dev/dri # OpenGL をホストの GPU で描画する
+    group_add:
+      - ${VIDEO_GID:?dev-container/.env に VIDEO_GID(ホストの video グループの GID)を書く}
+      - ${RENDER_GID:?dev-container/.env に RENDER_GID(ホストの render グループの GID)を書く}
+    environment:
+      DISPLAY: ${DISPLAY:?dev-container/.env に DISPLAY(ホストの X のディスプレイ)を書く}
+      PULSE_SERVER: unix:/run/pulse/native
+      # BROWSER を見るツールが開く URL をホストのブラウザへ転送する
+      BROWSER: host-open
+      # playwright test / connect() がこのエンドポイントの
+      # ヘッドレスブラウザサーバーを自動で使う(Python クライアントは
+      # p.chromium.connect(os.environ["PW_TEST_CONNECT_WS_ENDPOINT"]) で明示的に接続する)
+      PW_TEST_CONNECT_WS_ENDPOINT: ws://playwright:3000/
+    # すべて 127.0.0.1 に限定(LAN には公開しない)。番号は他の dev container と被らないものを選び、
+    # ホスト側とコンテナ側を同じにする
+    ports:
+      - "127.0.0.1:8080:8080" # WASM ビルドの配信確認(python3 -m http.server 8080 --directory web)
+    networks:
+      default:
+        # playwright のブラウザから dev に届く名前。サービス名の dev は .dev が HSTS preload の
+        # TLD なので、Chromium が http://dev:8080/ を https に上げてしまい開けない
+        aliases:
+          - grapnl-dev
+
+  # ヘッドレスブラウザサーバー。dev からは ws://playwright:3000/ で接続。
+  # ブラウザ側から dev のサーバーへは http://grapnl-dev:8080/ (dev の network alias) で届く
+  # (dev 側のサーバーは 0.0.0.0 で listen させること)
+  playwright:
+    build:
+      context: .
+      dockerfile: Dockerfile.playwright
+    init: true
+    ipc: host # Chromium の /dev/shm 不足クラッシュ回避(Playwright 公式推奨)
+    command: playwright run-server --port 3000 --host 0.0.0.0
+
+volumes:
+  config:
+  # 初回作成時にイメージの空の venv がコピーされる。Python のバージョンが変わったら
+  # (FROM の Debian リリースを変えたとき)`docker volume rm grapnl_venv` で作り直す
+  venv:
+  cargo-git:
+  # 全 dev コンテナで共有する外部 volume(初回のみ `docker volume create pip-cache` / `cargo-registry`)
+  pip-cache:
+    external: true
+  cargo-registry:
+    external: true

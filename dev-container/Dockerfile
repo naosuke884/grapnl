@@ -48,12 +48,6 @@ RUN mkdir -p /home/dev-container/.config /home/dev-container/.cache/pip \
     && chown -R dev-container:dev-container /home/dev-container/.config \
         /home/dev-container/.cache /home/dev-container/.cargo
 
-# コンテナ内で開こうとした URL をホストのブラウザで開く(bin/host-open 参照)。
-# BROWSER を見るツールは compose の environment で、xdg-open を直接呼ぶ
-# ツールはこの symlink で拾う(xdg-utils は入れていないので衝突しない)
-COPY bin/host-open /usr/local/bin/host-open
-RUN ln -s host-open /usr/local/bin/xdg-open
-
 USER dev-container
 
 # Python の venv はイメージで作り、コンテナごとの named volume(venv)で永続化する

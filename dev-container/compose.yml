@@ -34,10 +34,6 @@ services:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       # 音声はホストの pipewire-pulse へ(ALSA → pulse は /etc/asound.conf で設定)
       - /run/user/1000/pulse:/run/pulse:ro
-      # ホストの host-open.socket(~/.config/systemd/user/)。ソケットは再作成で inode が
-      # 変わるのでディレクトリごと mount する。up より前に socket を有効化しておくこと
-      # (無いと docker が root 所有で作ってしまい、socket unit が起動できなくなる)
-      - /run/user/1000/host-open:/run/host-open
     devices:
       - /dev/dri:/dev/dri # OpenGL をホストの GPU で描画する
     group_add:
@@ -46,8 +42,6 @@ services:
     environment:
       DISPLAY: ${DISPLAY:?dev-container/.env に DISPLAY(ホストの X のディスプレイ)を書く}
       PULSE_SERVER: unix:/run/pulse/native
-      # BROWSER を見るツールが開く URL をホストのブラウザへ転送する
-      BROWSER: host-open
       # playwright test / connect() がこのエンドポイントの
       # ヘッドレスブラウザサーバーを自動で使う(Python クライアントは
       # p.chromium.connect(os.environ["PW_TEST_CONNECT_WS_ENDPOINT"]) で明示的に接続する)
